@@ -4,21 +4,28 @@ A CLI that manages a specification repository: a directory of Markdown documents
 with YAML front matter, a fixed lifecycle, and cross-references the tool derives
 rather than asks you to maintain.
 
-There are five types of document, and a glossary of terms. An **RFC** proposes how something should work
-and gets a spec page once it is built. An **ADR** records a decision that
-constrains designs without being a thing the spec describes. The **spec**
-describes how the project works right now and is always current. A **ref** holds
-research and background, and is never normative. A **group**, optional, lists
-the documents that belong together, such as those concerning one application in
-a repository describing several.
+There are five types of document, and a glossary of terms. An **RFC** proposes
+how something should work. Once that thing is built, the spec has a page for it.
+An **ADR** records a decision that constrains designs but is not itself
+something the spec has a page for. The **spec** describes how the project works
+now. It is edited whenever that behaviour changes. A **ref** holds research and
+background, and is never normative. A **group** is optional. It lists documents
+that belong together, such as those concerning one application in a repository
+that describes several.
 
-RFCs and ADRs are frozen once they reach a terminal status. To change what an
-accepted document says you write a new one that updates or obsoletes it, and the
-tool enforces that: twenty-three lint rules, four more for pull requests, a
-generated index of every derived relationship, and a CI workflow it scaffolds for
-you.
+RFCs and ADRs are frozen once they reach a terminal status: `accepted`,
+`rejected` or `withdrawn`. To change what an accepted document says, you write a
+new one that updates or obsoletes it. The tool enforces that with twenty-three
+lint rules, four more for pull requests, and a CI workflow it scaffolds for you.
+It also generates an index of every derived relationship.
+
+ArchDoc is pre-1.0. The document format and the process are settled. The
+commands and flags may still change.
 
 ## Installing
+
+ArchDoc needs git on `PATH`. It compares frozen documents with a branch of your
+repository, which `archdoc.json` names.
 
 With Homebrew, on macOS or Linux:
 
@@ -26,49 +33,81 @@ With Homebrew, on macOS or Linux:
 brew install archdochq/tap/archdoc
 ```
 
-With the install script, on Linux or macOS, which checks the download against
-the release's `checksums.txt`:
+With the install script, on macOS or Linux:
 
 ```
 curl -fsSL https://github.com/archdochq/archdoc/releases/latest/download/install.sh | sh
 ```
 
-Or download a binary for your platform from the
-[releases page](https://github.com/archdochq/archdoc/releases), or with Go:
+The script checks the download against the release's `checksums.txt`.
+
+With Go, on any platform Go supports:
 
 ```
 go install archdoc.dev/cmd/archdoc@latest
 ```
 
-`go install` puts it in `$(go env GOPATH)/bin`, which is often not on `PATH`. If
-the command is not found afterwards, that is why.
+`go install` puts the binary in `$(go env GOPATH)/bin`, which is often not on
+`PATH`. If `archdoc` is not found afterwards, add that directory to `PATH`.
 
-ArchDoc needs git on `PATH`, because whether a document is frozen is read from
-the configured branch.
+Or download a binary for your platform, Windows included, from the
+[releases page](https://github.com/archdochq/archdoc/releases).
 
-ArchDoc is pre-1.0 and currently alpha. The document format and the process are
-settled; the command surface may still move.
+[Installing ArchDoc](docs/guides/installing.md) covers each method in full,
+including Windows and upgrading.
 
 ## Getting started
+
+Create a directory, make it a git repository, and scaffold it:
 
 ```
 mkdir myproject-spec && cd myproject-spec && git init
 archdoc init
+```
+
+On a terminal, `archdoc init` asks for each setting below, pre-filled with its
+default. A setting given as a flag is not asked for, and `--no-interaction`
+takes every default without asking.
+
+| Setting | Flag | Default |
+| --- | --- | --- |
+| Project name | `--name` | The directory name without a trailing `-spec`, so `myproject` here |
+| Branch frozen documents are compared against | `--branch` | The current git branch, or `main` |
+| Directory holding the document directories | `--root` | `.` |
+| Strict lifecycle | `--strict`, `--no-strict` | Strict. `--no-strict` also permits draft to accepted and draft to rejected |
+| Days before a ref's verified date is stale | `--ref-stale-days` | `180`. `0` disables the check |
+| Licence for the new repository | `--license` | `none`. `mit` writes an MIT `LICENSE` |
+| Guides for coding agents | `--agents` | Off |
+
+`archdoc init` scaffolds the repository and writes `PROCESS.md`, which describes
+the process ArchDoc enforces. It also writes a GitHub workflow that runs
+`archdoc lint`, `archdoc index --check` and `archdoc glossary --check` on every
+push and pull request.
+
+On a pull request into the configured branch, the workflow runs
+`archdoc lint --merge`. The flag adds the four merge rules, which check the
+documents the pull request changes against that branch. The workflow then
+writes those changes to the run's summary page, with `archdoc changes`.
+
+Then commit the scaffold, write a first document and check it:
+
+```
+git add -A && git commit -m "Scaffold the specification"
 archdoc new rfc "The first design"
 archdoc lint
 ```
 
-`archdoc init` scaffolds the repository, writes `PROCESS.md` describing the
-process it enforces, and generates a GitHub workflow that runs `archdoc lint`,
-`archdoc index --check` and `archdoc glossary --check` on every push. On a pull
-request into the configured branch it runs `archdoc lint --merge`, which also
-checks what the pull request changes in the record against that branch, and
-summarises those changes with `archdoc changes`.
+Commit before you write a document, because `archdoc lint` compares frozen
+documents with the configured branch and warns while that branch has no
+commits.
+
+[Five minutes with ArchDoc](docs/guides/five-minutes.md) continues from here. It
+takes an RFC to `accepted` and shows what happens when you edit it afterwards.
 
 ## Checking before you commit
 
-The same checks run before each commit with [pre-commit](https://pre-commit.com).
-Add this to `.pre-commit-config.yaml`:
+To run the same checks before each commit, use
+[pre-commit](https://pre-commit.com). Add this to `.pre-commit-config.yaml`:
 
 ```yaml
 repos:
@@ -81,22 +120,23 @@ repos:
 ```
 
 `archdoc-index` and `archdoc-glossary` regenerate `INDEX.md` and `GLOSSARY.md`
-rather than only checking them. When either changes, the commit stops: add the
-regenerated file and commit again.
+rather than only checking them. When either file changes, the commit stops. Add
+the regenerated file and commit again.
 
-The hooks build archdoc from source at `rev`, so they are pinned as the
-workflow is. Keep the two versions in step. If `archdoc.json` is not at the root
-of the repository, add `args: [-C, <directory>]` to each hook.
+The hooks build `archdoc` from source at `rev`, so `rev` pins the version the
+hooks run, as `version` pins it in the workflow. Keep the two the same. If
+`archdoc.json` is not at the root of the repository, add
+`args: [-C, <directory>]` to each hook.
 
 ## Commands
 
-| | |
+| Command | What it does |
 | --- | --- |
 | `init` | Scaffold a repository. `--agents` adds guidance for coding agents |
 | `new rfc\|adr\|ref "Title"` | Create the next-numbered document, in draft |
 | `propose`, `accept`, `reject`, `withdraw` | Move a document through its lifecycle |
-| `lint [--merge]` | Check every rule. `--merge` also judges a pull request against its branch |
-| `changes [--json]` | List what the working tree changes in the record against the branch |
+| `lint [--merge]` | Check every rule. `--merge` also checks a pull request against the configured branch |
+| `changes [--json]` | List the documents the working tree adds, changes or removes, compared with the configured branch |
 | `index [--check]` | Regenerate `INDEX.md`, or verify it is current |
 | `glossary [--check]` | Regenerate `GLOSSARY.md` from `term/`, or verify it is current |
 | `link [--suggest]` | Resolve `[[...]]` links, or offer new ones |
@@ -106,18 +146,25 @@ of the repository, add `args: [-C, <directory>]` to each hook.
 | `agents` | Install or refresh the guides for coding agents |
 | `update` | Refresh what ArchDoc generates, after upgrading it |
 
-`-C <dir>` runs against another directory, which a specification repository
-sitting beside the code it documents needs.
+No command creates a spec page or a group. Write them by hand, as
+`spec/<path>.md` and `group/<name>.md`, in directories you create when you
+first need them. [Concepts](docs/guides/concepts.md) describes each.
 
-## Using the data elsewhere
+`-C <dir>` runs a command as if it had started in another directory. Use it
+when the specification is in a repository beside the code, such as
+`archdoc -C ../myproject-spec lint` from inside `myproject/`.
+
+## Exporting as JSON
 
 `archdoc export` writes the repository as JSON: every document with its front
 matter, its parsed sections, its resolved links, and the relationships ArchDoc
 derives. `--schema` prints the JSON Schema the output conforms to.
+[`docs/EXPORT.md`](docs/EXPORT.md) describes the output.
 
-That exists so a site rendering your specification does not reimplement the
-front matter schema, the identifier rules or the reverse-relationship graph.
-Bodies are raw Markdown; ArchDoc has no renderer and is not acquiring one.
+The export exists so that a site rendering your specification does not
+reimplement the front matter schema, the identifier rules or the derived
+relationships. Bodies are raw Markdown. ArchDoc has no renderer and is not
+acquiring one.
 
 ## Working with coding agents
 
@@ -125,9 +172,9 @@ Bodies are raw Markdown; ArchDoc has no renderer and is not acquiring one.
 repository, covering classification, authoring, backfilling, lint triage and
 contributing by pull request. `archdoc agents` installs or refreshes them later.
 
-The same guides are published as skills from
-[archdochq/skills](https://github.com/archdochq/skills), which each stable release writes, for
-Claude Code, Copilot CLI, Codex, Cursor, Gemini CLI and any agent `npx skills` supports. In
+The same guides are published as skills in
+[archdochq/skills](https://github.com/archdochq/skills), for Claude Code,
+Copilot CLI, Codex, Cursor, Gemini CLI and any agent `npx skills` supports. In
 Claude Code:
 
 ```
@@ -135,29 +182,55 @@ Claude Code:
 /plugin install archdoc@archdoc
 ```
 
-Its README has the install line for each of the others. An installed copy holds the guides of
-the release that wrote it, the same files that release's binary writes.
+The skills repository's README has the install line for each of the others.
+Each stable release of ArchDoc writes that repository, so an installed copy
+holds the guides from one release. They are the same files that release's binary
+writes.
 
-## Documents
+[Working with coding agents](docs/guides/coding-agents.md) covers both ways of
+giving an agent the guides.
 
-- `spec/` is ArchDoc's own specification, written with ArchDoc. `spec/spec/` describes what the
-  tool does, and the RFCs and ADRs beside it record why.
-- `internal/template/PROCESS.md` specifies the process it enforces, and is
-  authoritative where the two disagree. It is also the copy shipped inside the
-  binary and written by `archdoc init`.
-- `docs/DECISIONS.md` records why the tool works the way it does, grouped by
-  subject, including the alternatives that were tried and rejected.
-- `docs/TESTING.md` covers how the suite is built and how to run it.
-- `docs/EXPORT.md` describes the JSON `archdoc export` produces.
+## Documentation
+
+The guides are in `docs/guides/`:
+
+- [Installing ArchDoc](docs/guides/installing.md)
+- [Five minutes with ArchDoc](docs/guides/five-minutes.md)
+- [Concepts](docs/guides/concepts.md)
+- [Backfilling](docs/guides/backfilling.md)
+- [A spec repository beside the code](docs/guides/beside-the-code.md)
+- [Checking in CI: GitHub, GitLab and pre-commit](docs/guides/ci.md)
+- [Working with coding agents](docs/guides/coding-agents.md)
+- [Contributing by pull request](docs/guides/pull-requests.md)
+
+The rest of the repository's documentation:
+
+- [`spec/`](spec/) is ArchDoc's own specification, written with ArchDoc.
+  `spec/spec/` describes what the tool does, and the RFCs and ADRs beside it
+  record why.
+- [`internal/template/PROCESS.md`](internal/template/PROCESS.md) specifies the
+  process ArchDoc enforces, and is authoritative where anything else disagrees
+  with it. It is also the copy shipped inside the binary and written by
+  `archdoc init`.
+- [`docs/DECISIONS.md`](docs/DECISIONS.md) records why the tool works the way it
+  does, grouped by subject, including the alternatives that were tried and
+  rejected.
+- [`docs/TESTING.md`](docs/TESTING.md) covers how the suite is built and how to
+  run it.
+- [`docs/EXPORT.md`](docs/EXPORT.md) describes the JSON `archdoc export`
+  produces.
 
 ## Licence
 
 GNU AGPLv3. The full text is in `LICENSE`.
 
 Use it however you like, including inside a company and including commercially.
-The obligation only lands if you redistribute a modified archdoc, or run one as
-a network service: then you must publish your source under the same licence.
-Running it on your own documents creates no obligation at all.
+Running it on your own documents creates no obligation.
+
+The obligations apply when you pass ArchDoc on. If you distribute it, modified
+or not, you must keep the licence with it and make the source available under
+the same licence. If you run a modified version as a network service, you must
+offer its users that version's source.
 
 `archdoc init --license=mit` scaffolds an MIT licence for the spec repository
 you are creating. That covers your documents and is unrelated to ArchDoc's own
