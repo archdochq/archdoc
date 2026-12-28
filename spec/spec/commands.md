@@ -100,7 +100,7 @@ Prints ArchDoc's own reference as one JSON document on stdout, and needs no repo
 | `command` | The root command. Each command carries `path`, `use`, `short`, `long`, its own `flags`, the persistent flags it defines as `global_flags`, and its subcommands as `commands`, in the order help lists them. Hidden commands, `help`, `completion` and `--help` are left out, and the root carries `--version` |
 | `rules` | Every rule entry, the merge rules included, in code order, as [Lint](lint.md) gives it. A code is `L` and two digits, or `M` and two digits for a merge rule |
 | `front_matter` | For each type, its keys, each with its value type (`string`, `date`, `list` or `enum`), whether it must be present, whether it may be present with no value, and an enum's values |
-| `config` | Every key of `archdoc.json`, with its JSON type, whether it is required, its default where it has one, and its description from the export schema's `config` definition |
+| `config` | Every key of `archdoc.json`, with its JSON type, whether it is required, its default where it has one, and its description from the config schema |
 | `exit_codes` | `0`, `1` and `2`, each with its meaning as given above |
 | `export_schema` | The export schema, as `export --schema` prints it |
 

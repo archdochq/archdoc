@@ -87,6 +87,7 @@ A specification repository is a directory containing `archdoc.json` and, under `
 }
 ```
 
+- `$schema`: the address of the schema the file is written against, as in `"$schema": "https://archdoc.dev/schema/config/v1.json"`. It is optional. Any string is accepted, and no command reads it. Anything else is a configuration error. `archdoc init` does not write it, and the export's `config` does not carry it.
 - `name`: the project name, used in the README and INDEX headings.
 - `branch`: the branch frozen documents are compared against. It must be a name `git check-ref-format --branch` accepts.
 - `root`: as above.
@@ -94,7 +95,30 @@ A specification repository is a directory containing `archdoc.json` and, under `
 - `ref_stale_days`: refs whose `verified` date is older than this produce a lint warning, except a ref carrying `as_of`. `0` disables the check; a negative value is a configuration error.
 - `acknowledged`: an object naming frozen documents, by path within `root` as lint prints it, and for each a list of the rule codes whose warnings on it [Lint](lint.md) leaves out, as in `"acknowledged": {"adr/0003-storage-engine.md": ["L07"]}`. Each list holds at least one code, each once. Anything else, `null` in a list included, is a configuration error. Which paths are documents and which codes are rules is not checked when the file is read; L22 reports both. `archdoc init` does not write it.
 
-A key not spelled exactly as shown is an error, and so is `null` for any key. A missing key takes the default shown, except `name`, which is required, and `acknowledged`, which is empty. The file is decoded onto a struct already holding the defaults, and the decoder must reach the end of the file.
+A key not spelled exactly as shown is an error, and so is `null` for any key. A missing key takes the default shown, except `name`, which is required, `acknowledged`, which is empty, and `$schema`, which has no default. The file is decoded onto a struct already holding the defaults, and the decoder must reach the end of the file.
+
+The file has a JSON Schema, embedded in the binary and published at `schema/config/v1.json` in the source repository. Its `$id` is `https://archdoc.dev/schema/config/v1.json`. The published copy is generated from the embedded one by `go test ./internal/config -update-schema`, and a test compares them byte for byte.
+
+A file that loads passes the schema. The schema states less than loading checks. It passes a `branch` git refuses, and a `root` that is absolute or leads outside the directory holding `archdoc.json`. It passes a `ref_stale_days` written with a fraction or an exponent.
+
+The schema's number is `1`, held in its `$id` and its path. At each tagged release, pre-releases included, the schema is compared with that of the tagged release before it.
+
+| Rule | Detail |
+|---|---|
+| Under one number | The later schema accepts every file the earlier one accepts |
+| The next number | Where the later schema would refuse a file the earlier one accepts, it takes the next number. The number moves at most once between two tagged releases |
+| Published | The schema of each number stays published at `schema/config/v<n>.json` |
+
+Tests hold the schema to the rest of the binary:
+
+- the schema declares every key in the table of keys and no other, and requires the keys the table requires
+- each key has the table's type and default, and each default passes the schema of its key
+- each file in a list of accepted files loads and passes the schema, and each file in a list of refused files fails both
+- the export schema describes each setting as the config schema does, except that its description of `acknowledged` goes on to say what the export holds
+- the reference lists `$schema` first, and takes each key's description from the config schema
+- the exported `config` does not carry `$schema`, and the file `init` writes holds none
+
+The files are evaluated against the schema by code in the test, written against the standard library. A keyword that code does not handle fails a test.
 
 ## Templates
 
