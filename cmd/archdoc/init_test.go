@@ -4,6 +4,7 @@ import (
 	"archdoc.dev/internal/config"
 	"archdoc.dev/internal/template"
 	"bytes"
+	"encoding/json"
 	"io"
 	"os"
 	"os/exec"
@@ -826,5 +827,57 @@ func TestInitRefusesADirectoryLinkedOutOfTheTree(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "archdoc.json")); err == nil {
 		t.Error("archdoc.json was written although init was refused")
+	}
+}
+
+func TestInitWritesNoSchemaKey(t *testing.T) {
+	dir := t.TempDir()
+	if out, code := run(t, dir, "init", "--name", "TheGamePanel"); code != exitOK {
+		t.Fatalf("init exited %d: %s", code, out)
+	}
+	written, err := os.ReadFile(filepath.Join(dir, config.Filename))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(written, &keys); err != nil {
+		t.Fatal(err)
+	}
+	// A release before the one that accepts the key refuses a file holding it.
+	if _, ok := keys["$schema"]; ok {
+		t.Errorf("init wrote $schema:\n%s", written)
+	}
+}
+
+func TestAHandAddedSchemaKeyChangesNothing(t *testing.T) {
+	dir := t.TempDir()
+	if out, code := run(t, dir, "init", "--name", "TheGamePanel"); code != exitOK {
+		t.Fatalf("init exited %d: %s", code, out)
+	}
+	path := filepath.Join(dir, config.Filename)
+	written, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withSchema := func(value string) {
+		t.Helper()
+		edited := bytes.Replace(written, []byte("{"), []byte(`{"$schema": `+value+`,`), 1)
+		if err := os.WriteFile(path, edited, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	withSchema(`"https://archdoc.dev/schema/config/v1.json"`)
+	if out, code := run(t, dir, "lint"); code != exitOK {
+		t.Errorf("lint exited %d with $schema in archdoc.json:\n%s", code, out)
+	}
+	if out, code := run(t, dir, "index", "--check"); code != exitOK {
+		t.Errorf("index --check exited %d with $schema in archdoc.json:\n%s", code, out)
+	}
+
+	withSchema(`1`)
+	out, code := run(t, dir, "lint")
+	if code != exitUsage || !strings.Contains(out, "$schema") {
+		t.Errorf("lint exited %d where $schema is a number, want %d and an error naming the key:\n%s", code, exitUsage, out)
 	}
 }

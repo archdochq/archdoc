@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"archdoc.dev/internal/config"
 	"archdoc.dev/internal/export"
 	"archdoc.dev/internal/repotest"
 )
@@ -960,5 +961,76 @@ func TestALinkToANameStartingWithTwoDotsIsInsideRoot(t *testing.T) {
 	}
 	if got := byText["o"].Path; got != "" {
 		t.Errorf("path of ../../out.md = %q, want none, as it leaves root", got)
+	}
+}
+
+// The reference describes each key of archdoc.json from the config schema, and
+// this schema describes the same settings as exported. The two say the same
+// thing of each, except that acknowledged goes on here to say what the export
+// holds where the file names none.
+func TestTheConfigDescriptionsAreTheConfigSchemas(t *testing.T) {
+	type properties map[string]struct {
+		Description string `json:"description"`
+	}
+	var exported struct {
+		Defs struct {
+			Config struct {
+				Properties properties `json:"properties"`
+			} `json:"config"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(export.JSONSchema, &exported); err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Properties properties `json:"properties"`
+	}
+	if err := json.Unmarshal(config.JSONSchema, &file); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(exported.Defs.Config.Properties) == 0 {
+		t.Fatal("the export schema's config definition declares no property")
+	}
+	for name, property := range exported.Defs.Config.Properties {
+		want := file.Properties[name].Description
+		if want == "" {
+			t.Errorf("%s has no description in the config schema", name)
+			continue
+		}
+		if name == "acknowledged" {
+			if !strings.HasPrefix(property.Description, want) || property.Description == want {
+				t.Errorf("acknowledged is described as %q, want the config schema's %q and then what the export holds", property.Description, want)
+			}
+			continue
+		}
+		if property.Description != want {
+			t.Errorf("%s is described as %q, and the config schema says %q", name, property.Description, want)
+		}
+	}
+}
+
+func TestConfigDoesNotCarrySchema(t *testing.T) {
+	exportedConfig := func(configuration string) map[string]any {
+		t.Helper()
+		raw, err := json.Marshal(export.Build(repotest.NewWith(t, configuration, nil), export.Options{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out struct {
+			Config map[string]any `json:"config"`
+		}
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Config
+	}
+
+	with := exportedConfig(`{"$schema": "https://archdoc.dev/schema/config/v1.json", "name": "X"}`)
+	if _, carried := with["$schema"]; carried {
+		t.Errorf("config carries $schema: %v", with)
+	}
+	if without := exportedConfig(`{"name": "X"}`); !reflect.DeepEqual(with, without) {
+		t.Errorf("config = %v with $schema in the file, and %v without", with, without)
 	}
 }
