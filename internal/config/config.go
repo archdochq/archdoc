@@ -47,7 +47,7 @@ type Key struct {
 	Type     string
 	Required bool
 	// Default is what Load applies where the key is absent, nil for a
-	// required key.
+	// required key and for $schema, which has none.
 	Default any
 }
 
