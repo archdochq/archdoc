@@ -107,18 +107,15 @@ type ExitCode struct {
 // Build assembles the reference from the registries the rest of the binary
 // already reads, around the command tree and exit codes cmd/archdoc supplies.
 func Build(version string, command Command, exitCodes []ExitCode) (Reference, error) {
-	// Each key's description is the export schema's, so the two cannot say
-	// different things about the same setting.
+	// Each key's description is the config schema's, which describes every
+	// key archdoc.json can hold. The export schema's config definition has no
+	// $schema, and a test in internal/export holds its descriptions to these.
 	var schema struct {
-		Defs struct {
-			Config struct {
-				Properties map[string]struct {
-					Description string `json:"description"`
-				} `json:"properties"`
-			} `json:"config"`
-		} `json:"$defs"`
+		Properties map[string]struct {
+			Description string `json:"description"`
+		} `json:"properties"`
 	}
-	if err := json.Unmarshal(export.JSONSchema, &schema); err != nil {
+	if err := json.Unmarshal(config.JSONSchema, &schema); err != nil {
 		return Reference{}, err
 	}
 
@@ -154,7 +151,7 @@ func Build(version string, command Command, exitCodes []ExitCode) (Reference, er
 			Type:        k.Type,
 			Required:    k.Required,
 			Default:     k.Default,
-			Description: schema.Defs.Config.Properties[k.Name].Description,
+			Description: schema.Properties[k.Name].Description,
 		})
 	}
 	return ref, nil

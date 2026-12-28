@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://archdoc.dev/schema/config/v1.json",
+  "title": "archdoc.json",
+  "description": "The configuration of a specification repository managed with ArchDoc. From one tagged release to the next the schema accepts every file it accepted before, or takes the next number.",
+  "type": "object",
+  "required": ["name"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "The schema this file is written against. Any string is accepted, and it changes nothing ArchDoc does."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The project name, used in the headings of the README and INDEX.md."
+    },
+    "branch": {
+      "type": "string",
+      "default": "main",
+      "description": "The branch frozen documents are compared against."
+    },
+    "root": {
+      "type": "string",
+      "default": ".",
+      "description": "The directory holding the document directories and the files archdoc generates, relative to the directory holding archdoc.json."
+    },
+    "strict": {
+      "type": "boolean",
+      "default": true,
+      "description": "True keeps the transition graph as PROCESS.md gives it. False also permits draft to accepted and draft to rejected."
+    },
+    "ref_stale_days": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 180,
+      "description": "How old a ref's verified date may be. 0 disables the check."
+    },
+    "acknowledged": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {"type": "string"},
+        "minItems": 1,
+        "uniqueItems": true
+      },
+      "default": {},
+      "description": "Frozen documents, by path within root, and the rules whose warnings on each are accepted and left out of lint."
+    }
+  }
+}

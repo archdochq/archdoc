@@ -154,7 +154,7 @@ func TestBuildFillsEverySection(t *testing.T) {
 	}
 	for _, k := range ref.Config {
 		if k.Description == "" {
-			t.Errorf("config key %s has no description in the export schema", k.Key)
+			t.Errorf("config key %s has no description in the config schema", k.Key)
 		}
 	}
 	if !json.Valid(ref.ExportSchema) {
