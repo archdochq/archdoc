@@ -159,11 +159,6 @@ Where more than one applies, the first in the order of this table is reported. E
 The design rests on [ADR-0002](../adr/0002-identity-is-the-filename-number.md), under which a spec page is identified by its path below `spec/` and the slug in a filename is derived from the title at creation. Whether `new` is the command at all is a resolved question, below.
 
 - **Lifting the refusal of `term` as well.** Lost because a term is created with a definition and, optionally, the document that named it. `new <type> <title>` has no arguments for either, and `archdoc term add` already takes both.
-- **The path as the argument, with the title derived from it.** Lost because a title cannot be read back from a path. `http/routing` does not say whether the page is titled `Routing` or `HTTP routing`.
-- **The path as a third argument.** Lost because only a spec page would read it. A value one type reads is a flag here, refused for the others, as `--as-of` is for every type but a ref.
-- **`--path` for a group.** Lost because groups sit directly under `group/`, so the flag would have no directory to name. It would only give a group a slug other than its title's, which renaming the file does.
-- **Accepting any path under `--path`.** Lost because a path as typed can be absolute, climb with `..`, use a backslash or carry an extension. Each needs a refusal of its own, where requiring slugs is one check. A page whose path is not made of slugs is still written by hand.
-- **Creating `spec/` and `group/` in `archdoc init`.** Lost because every repository scaffolded before would still lack them, so `new` creates them either way, and `group/` is optional.
 
 ## Backwards compatibility
 
