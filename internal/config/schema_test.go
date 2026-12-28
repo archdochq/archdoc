@@ -3,11 +3,16 @@ package config_test
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
+	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"archdoc.dev/internal/config"
 )
@@ -109,5 +114,291 @@ func TestSettingsInIgnoresASchemaKey(t *testing.T) {
 	}
 	if want := (config.Settings{Root: "docs", Strict: false}); got != want {
 		t.Errorf("SettingsIn = %+v, want %+v", got, want)
+	}
+}
+
+// The dependency list is closed to a JSON Schema validator, in a test as in
+// the binary (ADR-0005), so the schema is evaluated here by the keywords it
+// uses. applied are the ones that can refuse a file, annotations the ones read
+// and never applied. A keyword in neither list fails
+// TestTheEvaluatorKnowsEveryKeywordTheSchemaUses, so the schema cannot gain a
+// constraint these tests would pass over.
+var (
+	applied     = []string{"type", "required", "properties", "additionalProperties", "minLength", "minimum", "items", "minItems", "uniqueItems"}
+	annotations = []string{"$schema", "$id", "title", "description", "default"}
+)
+
+func configSchema(t *testing.T) map[string]any {
+	t.Helper()
+	var schema map[string]any
+	if err := json.Unmarshal(config.JSONSchema, &schema); err != nil {
+		t.Fatal(err)
+	}
+	return schema
+}
+
+// jsonType names a decoded value as JSON Schema does. A number with no
+// fractional part is an integer however it was written, so 180.0 and 1e2 are.
+func jsonType(value any) string {
+	switch v := value.(type) {
+	case nil:
+		return "null"
+	case bool:
+		return "boolean"
+	case string:
+		return "string"
+	case float64:
+		if v == math.Trunc(v) {
+			return "integer"
+		}
+		return "number"
+	case []any:
+		return "array"
+	case map[string]any:
+		return "object"
+	}
+	return fmt.Sprintf("%T", value)
+}
+
+// violations is one message for each keyword of schema the value fails, and
+// nothing where it passes.
+func violations(schema map[string]any, value any) []string {
+	if want, ok := schema["type"].(string); ok && jsonType(value) != want {
+		// Every other keyword applies to one type, so there is nothing more to say.
+		return []string{fmt.Sprintf("is %s, want %s", jsonType(value), want)}
+	}
+
+	var out []string
+	switch v := value.(type) {
+	case string:
+		if n, ok := schema["minLength"].(float64); ok && float64(utf8.RuneCountInString(v)) < n {
+			out = append(out, fmt.Sprintf("is shorter than %v", n))
+		}
+	case float64:
+		if n, ok := schema["minimum"].(float64); ok && v < n {
+			out = append(out, fmt.Sprintf("is below %v", n))
+		}
+	case []any:
+		if n, ok := schema["minItems"].(float64); ok && float64(len(v)) < n {
+			out = append(out, fmt.Sprintf("holds fewer than %v items", n))
+		}
+		for i, item := range v {
+			if unique, _ := schema["uniqueItems"].(bool); unique && slices.ContainsFunc(v[:i], func(earlier any) bool { return reflect.DeepEqual(earlier, item) }) {
+				out = append(out, fmt.Sprintf("repeats item %d", i))
+			}
+			if items, ok := schema["items"].(map[string]any); ok {
+				for _, m := range violations(items, item) {
+					out = append(out, fmt.Sprintf("item %d %s", i, m))
+				}
+			}
+		}
+	case map[string]any:
+		if required, ok := schema["required"].([]any); ok {
+			for _, name := range required {
+				if _, present := v[name.(string)]; !present {
+					out = append(out, fmt.Sprintf("lacks %s", name))
+				}
+			}
+		}
+		properties, _ := schema["properties"].(map[string]any)
+		for _, name := range slices.Sorted(maps.Keys(v)) {
+			sub, declared := properties[name].(map[string]any)
+			if !declared {
+				switch additional := schema["additionalProperties"].(type) {
+				case bool:
+					if !additional {
+						out = append(out, fmt.Sprintf("holds %s, which is not declared", name))
+					}
+					continue
+				case map[string]any:
+					sub = additional
+				default:
+					continue
+				}
+			}
+			for _, m := range violations(sub, v[name]) {
+				out = append(out, fmt.Sprintf("%s %s", name, m))
+			}
+		}
+	}
+	return out
+}
+
+func TestTheEvaluatorKnowsEveryKeywordTheSchemaUses(t *testing.T) {
+	var walk func(path string, schema map[string]any)
+	walk = func(path string, schema map[string]any) {
+		for keyword := range schema {
+			if !slices.Contains(applied, keyword) && !slices.Contains(annotations, keyword) {
+				t.Errorf("%s uses %q, which the evaluator in this file does not handle", path, keyword)
+			}
+		}
+		// The names under properties are keys of archdoc.json, not keywords:
+		// only their values are schemas.
+		if properties, ok := schema["properties"].(map[string]any); ok {
+			for name, sub := range properties {
+				walk(path+"/properties/"+name, sub.(map[string]any))
+			}
+		}
+		for _, keyword := range []string{"additionalProperties", "items"} {
+			if sub, ok := schema[keyword].(map[string]any); ok {
+				walk(path+"/"+keyword, sub)
+			}
+		}
+	}
+	walk("#", configSchema(t))
+}
+
+func TestTheSchemaDeclaresTheKeysTheTableGives(t *testing.T) {
+	schema := configSchema(t)
+	properties := schema["properties"].(map[string]any)
+
+	var names, required []string
+	for _, key := range config.Keys {
+		names = append(names, key.Name)
+		if key.Required {
+			required = append(required, key.Name)
+		}
+	}
+	if declared := slices.Sorted(maps.Keys(properties)); !slices.Equal(declared, slices.Sorted(slices.Values(names))) {
+		t.Errorf("the schema declares %v, and the table holds %v", declared, names)
+	}
+	var schemaRequired []string
+	for _, name := range schema["required"].([]any) {
+		schemaRequired = append(schemaRequired, name.(string))
+	}
+	if !slices.Equal(schemaRequired, required) {
+		t.Errorf("the schema requires %v, and the table %v", schemaRequired, required)
+	}
+
+	for _, key := range config.Keys {
+		property, ok := properties[key.Name].(map[string]any)
+		if !ok {
+			continue
+		}
+		if property["type"] != key.Type {
+			t.Errorf("%s is %v in the schema and %s in the table", key.Name, property["type"], key.Type)
+		}
+		def, has := property["default"]
+		if has != (key.Default != nil) {
+			t.Errorf("%s: the schema gives a default (%t) where the table does not agree (%v)", key.Name, has, key.Default)
+			continue
+		}
+		if !has {
+			continue
+		}
+		// Through JSON, so each is compared as archdoc.json would spell it.
+		inSchema, _ := json.Marshal(def)
+		inTable, _ := json.Marshal(key.Default)
+		if string(inSchema) != string(inTable) {
+			t.Errorf("%s defaults to %s in the schema and %s in the table", key.Name, inSchema, inTable)
+		}
+		if failed := violations(property, def); len(failed) > 0 {
+			t.Errorf("%s: its own default fails its schema: %v", key.Name, failed)
+		}
+	}
+}
+
+// accepted sit at the edge of each constraint the schema states. Each loads,
+// and passes the schema.
+var accepted = []string{
+	// What init writes.
+	`{"name":"TheGamePanel","branch":"main","root":".","strict":true,"ref_stale_days":180}`,
+	`{"name":"x"}`,
+	`{"name":"x","ref_stale_days":0}`,
+	`{"name":"x","root":""}`,
+	`{"name":"x","$schema":""}`,
+	`{"name":"x","acknowledged":{}}`,
+	`{"name":"x","acknowledged":{"adr/0003-storage-engine.md":["L07"]}}`,
+	`{"name":"x","acknowledged":{"adr/0003-storage-engine.md":[""]}}`,
+}
+
+// refused break one constraint each. Each fails the schema, and is refused by
+// Load. The test adds, for every key, a value of another type and null.
+var refused = []string{
+	`[]`,
+	`{}`,
+	`{"name":""}`,
+	`{"name":"x","ref_stale_day":90}`,
+	`{"name":"x","Branch":"main"}`,
+	`{"name":"x","ref_stale_days":-1}`,
+	`{"name":"x","acknowledged":{"a.md":"L07"}}`,
+	`{"name":"x","acknowledged":{"a.md":[]}}`,
+	`{"name":"x","acknowledged":{"a.md":["L07","L07"]}}`,
+	`{"name":"x","acknowledged":{"a.md":[7]}}`,
+	`{"name":"x","acknowledged":{"a.md":[null]}}`,
+}
+
+// refusedByLoadAlone pass the schema, which states less than Load checks.
+var refusedByLoadAlone = []string{
+	`{"name":"x","branch":"a..b"}`,
+	`{"name":"x","root":"/abs"}`,
+	`{"name":"x","root":".."}`,
+	`{"name":"x","ref_stale_days":180.0}`,
+	`{"name":"x","ref_stale_days":1e2}`,
+}
+
+// judge reads one file both ways: whether Load accepts it, and what of the
+// schema it fails.
+func judge(t *testing.T, file string) (loadErr error, failed []string) {
+	t.Helper()
+	var parsed any
+	if err := json.Unmarshal([]byte(file), &parsed); err != nil {
+		t.Fatalf("%s is not JSON: %v", file, err)
+	}
+	_, loadErr = config.Load(writeConfig(t, file))
+	return loadErr, violations(configSchema(t), parsed)
+}
+
+func TestEveryAcceptedFileLoadsAndPassesTheSchema(t *testing.T) {
+	for _, file := range accepted {
+		t.Run(file, func(t *testing.T) {
+			loadErr, failed := judge(t, file)
+			if loadErr != nil {
+				t.Errorf("Load refused it: %v", loadErr)
+			}
+			if len(failed) > 0 {
+				t.Errorf("the schema refused it: %v", failed)
+			}
+		})
+	}
+}
+
+func TestEveryRefusedFileFailsLoadAndTheSchema(t *testing.T) {
+	files := slices.Clone(refused)
+	wrong := map[string]string{"string": `1`, "boolean": `"true"`, "integer": `"180"`, "object": `[]`}
+	for _, key := range config.Keys {
+		for _, value := range []string{wrong[key.Type], `null`} {
+			if key.Name == "name" {
+				files = append(files, `{"name":`+value+`}`)
+				continue
+			}
+			files = append(files, `{"name":"x","`+key.Name+`":`+value+`}`)
+		}
+	}
+
+	for _, file := range files {
+		t.Run(file, func(t *testing.T) {
+			loadErr, failed := judge(t, file)
+			if loadErr == nil {
+				t.Error("Load accepted it")
+			}
+			if len(failed) == 0 {
+				t.Error("the schema passed it")
+			}
+		})
+	}
+}
+
+func TestTheSchemaPassesFilesLoadRefuses(t *testing.T) {
+	for _, file := range refusedByLoadAlone {
+		t.Run(file, func(t *testing.T) {
+			loadErr, failed := judge(t, file)
+			if loadErr == nil {
+				t.Error("Load accepted it")
+			}
+			if len(failed) > 0 {
+				t.Errorf("the schema refused it: %v", failed)
+			}
+		})
 	}
 }
