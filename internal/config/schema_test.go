@@ -163,7 +163,8 @@ func jsonType(value any) string {
 // violations is one message for each keyword of schema the value fails, and
 // nothing where it passes.
 func violations(schema map[string]any, value any) []string {
-	if want, ok := schema["type"].(string); ok && jsonType(value) != want {
+	// An integer is a number too.
+	if want, ok := schema["type"].(string); ok && jsonType(value) != want && (want != "number" || jsonType(value) != "integer") {
 		// Every other keyword applies to one type, so there is nothing more to say.
 		return []string{fmt.Sprintf("is %s, want %s", jsonType(value), want)}
 	}
@@ -222,6 +223,15 @@ func violations(schema map[string]any, value any) []string {
 		}
 	}
 	return out
+}
+
+func TestTheEvaluatorReadsAnIntegerAsANumber(t *testing.T) {
+	if failed := violations(map[string]any{"type": "number"}, 3.0); len(failed) > 0 {
+		t.Errorf("3 fails a schema typed number: %v", failed)
+	}
+	if failed := violations(map[string]any{"type": "integer"}, 1.5); len(failed) == 0 {
+		t.Error("1.5 passes a schema typed integer")
+	}
 }
 
 func TestTheEvaluatorKnowsEveryKeywordTheSchemaUses(t *testing.T) {
@@ -298,11 +308,27 @@ func TestTheSchemaDeclaresTheKeysTheTableGives(t *testing.T) {
 	}
 }
 
+// initWrites is the file init writes where no flag is given: the same struct,
+// holding the same constants, encoded the same way. A key added to the struct
+// or a default changed reaches the accepted files without an edit here.
+func initWrites() string {
+	encoded, err := json.MarshalIndent(config.Config{
+		Name:         "TheGamePanel",
+		Branch:       config.DefaultBranch,
+		Root:         config.DefaultRoot,
+		Strict:       config.DefaultStrict,
+		RefStaleDays: config.DefaultRefStaleDays,
+	}, "", "  ")
+	if err != nil {
+		panic(err)
+	}
+	return string(encoded)
+}
+
 // accepted sit at the edge of each constraint the schema states. Each loads,
 // and passes the schema.
 var accepted = []string{
-	// What init writes.
-	`{"name":"TheGamePanel","branch":"main","root":".","strict":true,"ref_stale_days":180}`,
+	initWrites(),
 	`{"name":"x"}`,
 	`{"name":"x","ref_stale_days":0}`,
 	`{"name":"x","root":""}`,
