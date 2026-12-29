@@ -119,14 +119,12 @@ func TestSettingsInIgnoresASchemaKey(t *testing.T) {
 
 // The dependency list is closed to a JSON Schema validator, in a test as in
 // the binary (ADR-0005), so the schema is evaluated here by the keywords it
-// uses. applied are the ones that can refuse a file, annotations the ones read
-// and never applied. A keyword in neither list fails
+// uses. Nine can refuse a file, and violations applies them. annotations are
+// the ones read and never applied. Any other keyword, and any of the nine in a
+// form violations does not read, fails
 // TestTheEvaluatorKnowsEveryKeywordTheSchemaUses, so the schema cannot gain a
 // constraint these tests would pass over.
-var (
-	applied     = []string{"type", "required", "properties", "additionalProperties", "minLength", "minimum", "items", "minItems", "uniqueItems"}
-	annotations = []string{"$schema", "$id", "title", "description", "default"}
-)
+var annotations = []string{"$schema", "$id", "title", "description", "default"}
 
 func configSchema(t *testing.T) map[string]any {
 	t.Helper()
@@ -196,7 +194,7 @@ func violations(schema map[string]any, value any) []string {
 	case map[string]any:
 		if required, ok := schema["required"].([]any); ok {
 			for _, name := range required {
-				if _, present := v[name.(string)]; !present {
+				if _, present := v[fmt.Sprint(name)]; !present {
 					out = append(out, fmt.Sprintf("lacks %s", name))
 				}
 			}
@@ -234,33 +232,103 @@ func TestTheEvaluatorReadsAnIntegerAsANumber(t *testing.T) {
 	}
 }
 
-func TestTheEvaluatorKnowsEveryKeywordTheSchemaUses(t *testing.T) {
-	var walk func(path string, schema map[string]any)
-	walk = func(path string, schema map[string]any) {
-		for keyword := range schema {
-			if !slices.Contains(applied, keyword) && !slices.Contains(annotations, keyword) {
-				t.Errorf("%s uses %q, which the evaluator in this file does not handle", path, keyword)
+// unhandled is one message for each keyword of schema, or of a schema inside
+// it, that violations would pass over: a keyword it does not know, or one it
+// applies written in a form it does not read.
+func unhandled(path string, schema map[string]any) []string {
+	var out []string
+	for _, keyword := range slices.Sorted(maps.Keys(schema)) {
+		at, value, formed := path+"/"+keyword, schema[keyword], true
+		switch keyword {
+		case "type":
+			_, formed = value.(string)
+		case "minLength", "minimum", "minItems":
+			_, formed = value.(float64)
+		case "uniqueItems":
+			_, formed = value.(bool)
+		case "required":
+			names, ok := value.([]any)
+			formed = ok && !slices.ContainsFunc(names, func(name any) bool { _, isString := name.(string); return !isString })
+		case "properties":
+			// The names under properties are keys of archdoc.json, not
+			// keywords: only their values are schemas.
+			properties, ok := value.(map[string]any)
+			formed = ok
+			for _, name := range slices.Sorted(maps.Keys(properties)) {
+				out = append(out, unhandledIn(at+"/"+name, properties[name])...)
+			}
+		case "items":
+			out = append(out, unhandledIn(at, value)...)
+		case "additionalProperties":
+			if _, isBool := value.(bool); !isBool {
+				out = append(out, unhandledIn(at, value)...)
+			}
+		default:
+			if !slices.Contains(annotations, keyword) {
+				out = append(out, fmt.Sprintf("%s is a keyword the evaluator in this file does not handle", at))
 			}
 		}
-		// The names under properties are keys of archdoc.json, not keywords:
-		// only their values are schemas.
-		if properties, ok := schema["properties"].(map[string]any); ok {
-			for name, sub := range properties {
-				walk(path+"/properties/"+name, sub.(map[string]any))
-			}
-		}
-		for _, keyword := range []string{"additionalProperties", "items"} {
-			if sub, ok := schema[keyword].(map[string]any); ok {
-				walk(path+"/"+keyword, sub)
-			}
+		if !formed {
+			out = append(out, fmt.Sprintf("%s is written in a form the evaluator in this file does not read", at))
 		}
 	}
-	walk("#", configSchema(t))
+	return out
+}
+
+// unhandledIn is unhandled for a value that stands where a schema does. The
+// evaluator reads a schema only where it is an object.
+func unhandledIn(path string, value any) []string {
+	schema, ok := value.(map[string]any)
+	if !ok {
+		return []string{fmt.Sprintf("%s is not an object, the one form of schema the evaluator in this file reads", path)}
+	}
+	return unhandled(path, schema)
+}
+
+func TestTheEvaluatorKnowsEveryKeywordTheSchemaUses(t *testing.T) {
+	for _, message := range unhandled("#", configSchema(t)) {
+		t.Error(message)
+	}
+}
+
+func TestTheWalkFailsWhatTheEvaluatorPassesOver(t *testing.T) {
+	for _, schema := range []string{
+		`{"format":"uri"}`,
+		`{"properties":{"a":{"format":"uri"}}}`,
+		`{"items":{"pattern":"x"}}`,
+		`{"additionalProperties":{"const":1}}`,
+		`{"type":["array","null"]}`,
+		`{"minLength":"1"}`,
+		`{"minimum":"0"}`,
+		`{"minItems":"1"}`,
+		`{"uniqueItems":"true"}`,
+		`{"required":"name"}`,
+		`{"required":[1]}`,
+		`{"properties":[]}`,
+		`{"properties":{"a":true}}`,
+		`{"items":false}`,
+		`{"items":[{"type":"string"}]}`,
+		`{"additionalProperties":"false"}`,
+	} {
+		var parsed map[string]any
+		if err := json.Unmarshal([]byte(schema), &parsed); err != nil {
+			t.Fatalf("%s is not JSON: %v", schema, err)
+		}
+		if len(unhandled("#", parsed)) == 0 {
+			t.Errorf("the walk passes %s", schema)
+		}
+	}
+
+	// A property may be named as a keyword is: only its value is a schema.
+	named := map[string]any{"properties": map[string]any{"format": map[string]any{"type": "string"}}}
+	if got := unhandled("#", named); len(got) > 0 {
+		t.Errorf("the walk fails a property named format: %v", got)
+	}
 }
 
 func TestTheSchemaDeclaresTheKeysTheTableGives(t *testing.T) {
 	schema := configSchema(t)
-	properties := schema["properties"].(map[string]any)
+	properties, _ := schema["properties"].(map[string]any)
 
 	var names, required []string
 	for _, key := range config.Keys {
@@ -273,8 +341,9 @@ func TestTheSchemaDeclaresTheKeysTheTableGives(t *testing.T) {
 		t.Errorf("the schema declares %v, and the table holds %v", declared, names)
 	}
 	var schemaRequired []string
-	for _, name := range schema["required"].([]any) {
-		schemaRequired = append(schemaRequired, name.(string))
+	listed, _ := schema["required"].([]any)
+	for _, name := range listed {
+		schemaRequired = append(schemaRequired, fmt.Sprint(name))
 	}
 	if !slices.Equal(schemaRequired, required) {
 		t.Errorf("the schema requires %v, and the table %v", schemaRequired, required)
@@ -361,6 +430,8 @@ var refusedByLoadAlone = []string{
 	`{"name":"x","root":".."}`,
 	`{"name":"x","ref_stale_days":180.0}`,
 	`{"name":"x","ref_stale_days":1e2}`,
+	// Too large for the integer Load holds.
+	`{"name":"x","ref_stale_days":99999999999999999999}`,
 }
 
 // judge reads one file both ways: whether Load accepts it, and what of the

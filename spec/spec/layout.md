@@ -120,7 +120,7 @@ Tests hold the schema to the rest of the binary:
 - the reference lists `$schema` first, and takes each key's description from the config schema
 - the exported `config` does not carry `$schema`, and the file `init` writes holds none
 
-The files are evaluated against the schema by code in the test, written against the standard library. A keyword that code does not handle fails a test.
+The files are evaluated against the schema by code in the test, written against the standard library. A keyword that code does not handle, or one it handles written in a form it does not read, fails a test.
 
 ## Templates
 
