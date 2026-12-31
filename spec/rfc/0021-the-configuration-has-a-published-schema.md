@@ -216,7 +216,7 @@ The refused files break one constraint each:
 
 Evaluating a file against the schema takes a JSON Schema validator. Under [ADR-0005](../adr/0005-the-dependency-list-is-closed.md), as [ADR-0025](../adr/0025-the-dependency-list-adds-pflag-and-x-text.md) and [ADR-0026](../adr/0026-documents-are-read-with-goldmark.md) amend it, a need that would take another library is met with the standard library or not met. That holds in a test as in the binary.
 
-The tests of files evaluate the schema with code of their own, written against the standard library. It applies the keywords the schema uses to refuse a file, which are `type`, `required`, `properties`, `additionalProperties`, `minLength`, `minimum`, `items`, `minItems` and `uniqueItems`. It reads `$schema`, `$id`, `title`, `description` and `default` and applies none of them. A test walks the whole schema and fails on any other keyword. It reads a number as JSON Schema does, so `180.0` is an integer to it.
+The tests of files evaluate the schema with code of their own, written against the standard library. It applies the keywords the schema uses to refuse a file, which are `type`, `required`, `properties`, `additionalProperties`, `minLength`, `minimum`, `items`, `minItems` and `uniqueItems`. It reads `$schema`, `$id`, `title`, `description` and `default` and applies none of them. It reads a number as JSON Schema does, so `180.0` is an integer to it. A test walks the whole schema and fails on any other keyword.
 
 ### Errors
 

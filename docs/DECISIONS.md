@@ -82,10 +82,11 @@ only showed up on a real document, and the reasoning is kept so the shape is not
 - **The config schema is held to `Load` by an evaluator in the test file.** The dependency list admits no
   validator library, in a test as in the binary. The evaluator applies the nine keywords the schema uses
   to refuse a file. A test walks the schema and fails on any other, and on one of the nine written in a
-  form the evaluator does not read, so a constraint cannot be added that the file tests pass over. One
+  form the evaluator does not read, so the evaluator applies every constraint the schema states. One
   list of files must load and pass the schema, and another must fail both. A list holding only refused
   files cannot catch a schema that is too strict, so the accepted list sits at the edge of each constraint
-  and includes the file `init` writes.
+  and includes the file `init` writes. No test holds the lists to the schema's constraints, so a
+  constraint added or tightened goes unchecked until a file at its edge is added to the accepted list.
 - **The config schema's number moves by what the schema refuses.** The export's rule counts a field
   removed or changed, which fits a shape the tool writes. `archdoc.json` is read, so a required key added
   or a constraint tightened breaks a file as much as a key removed does. The comparison is between the

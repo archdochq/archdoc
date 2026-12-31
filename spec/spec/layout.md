@@ -99,7 +99,7 @@ A key not spelled exactly as shown is an error, and so is `null` for any key. A 
 
 The file has a JSON Schema, embedded in the binary and published at `schema/config/v1.json` in the source repository. Its `$id` is `https://archdoc.dev/schema/config/v1.json`. The published copy is generated from the embedded one by `go test ./internal/config -update-schema`, and a test compares them byte for byte.
 
-A file that loads passes the schema, read as the loader reads it. A validator that reads a repeated key, or bytes that are not Unicode text, another way can refuse it. The schema states less than loading checks. It passes a `branch` git refuses, and a `root` that is absolute or leads outside the directory holding `archdoc.json`. It passes a `ref_stale_days` written with a fraction or an exponent.
+A file that loads passes the schema, read as the loader reads it. A validator that reads a repeated key, or bytes that are not Unicode text, another way can refuse it. The schema states less than loading checks. It passes a `branch` git refuses, and a `root` that is absolute or leads outside the directory holding `archdoc.json`. It passes a `ref_stale_days` that is a whole number written with a fraction or an exponent, such as `180.0`. It passes one too large for the integer the loader holds.
 
 The schema's number is `1`, held in its `$id` and its path. At each tagged release, pre-releases included, the schema is compared with that of the tagged release before it.
 

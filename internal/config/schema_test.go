@@ -122,8 +122,10 @@ func TestSettingsInIgnoresASchemaKey(t *testing.T) {
 // uses. Nine can refuse a file, and violations applies them. annotations are
 // the ones read and never applied. Any other keyword, and any of the nine in a
 // form violations does not read, fails
-// TestTheEvaluatorKnowsEveryKeywordTheSchemaUses, so the schema cannot gain a
-// constraint these tests would pass over.
+// TestTheEvaluatorKnowsEveryKeywordTheSchemaUses, so violations applies every
+// constraint the schema states. No test checks that a file in the lists below
+// sits at the edge of each constraint, so a constraint added or tightened
+// needs its file added to them.
 var annotations = []string{"$schema", "$id", "title", "description", "default"}
 
 func configSchema(t *testing.T) map[string]any {
@@ -242,8 +244,12 @@ func unhandled(path string, schema map[string]any) []string {
 		switch keyword {
 		case "type":
 			_, formed = value.(string)
-		case "minLength", "minimum", "minItems":
+		case "minimum":
 			_, formed = value.(float64)
+		case "minLength", "minItems":
+			// A length is a whole number that is not negative.
+			n, ok := value.(float64)
+			formed = ok && n >= 0 && n == math.Trunc(n)
 		case "uniqueItems":
 			_, formed = value.(bool)
 		case "required":
@@ -301,6 +307,10 @@ func TestTheWalkFailsWhatTheEvaluatorPassesOver(t *testing.T) {
 		`{"minLength":"1"}`,
 		`{"minimum":"0"}`,
 		`{"minItems":"1"}`,
+		`{"minLength":0.5}`,
+		`{"minLength":-1}`,
+		`{"minItems":0.5}`,
+		`{"minItems":-1}`,
 		`{"uniqueItems":"true"}`,
 		`{"required":"name"}`,
 		`{"required":[1]}`,
