@@ -3,6 +3,7 @@ package config
 
 import (
 	"bytes"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +21,12 @@ var ErrNotFound = errors.New("no archdoc.json found")
 
 // Filename is the name of the configuration file, searched for by Find.
 const Filename = "archdoc.json"
+
+// JSONSchema is the published schema of archdoc.json, so an editor or a
+// validator can check a file against exactly what this binary describes.
+//
+//go:embed schema.json
+var JSONSchema []byte
 
 // Defaults are exported so that init can scaffold a file holding them rather
 // than keeping a second copy of the same numbers.
@@ -40,12 +47,14 @@ type Key struct {
 	Type     string
 	Required bool
 	// Default is what Load applies where the key is absent, nil for a
-	// required key.
+	// required key and for $schema, which has none.
 	Default any
 }
 
-// Keys is every key of archdoc.json, in the order init writes them.
+// Keys is every key of archdoc.json: $schema, which init does not write,
+// then the rest in the order init writes them.
 var Keys = []Key{
+	{Name: "$schema", Type: "string"},
 	{Name: "name", Type: "string", Required: true},
 	{Name: "branch", Type: "string", Default: DefaultBranch},
 	{Name: "root", Type: "string", Default: DefaultRoot},
@@ -56,6 +65,13 @@ var Keys = []Key{
 
 // Config is the contents of archdoc.json.
 type Config struct {
+	// Schema is the address of the schema the file says it is written
+	// against. Nothing reads it: Load checks that it is a string and no more.
+	//
+	// Left out where empty, so init does not write it: a release before the
+	// one reading it refuses the key.
+	Schema string `json:"$schema,omitempty"`
+
 	Name         string `json:"name"`
 	Branch       string `json:"branch"`
 	Root         string `json:"root"`

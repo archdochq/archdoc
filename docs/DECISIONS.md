@@ -68,7 +68,29 @@ only showed up on a real document, and the reasoning is kept so the shape is not
   `init` apply the constants, and the table the reference prints refers to the same ones. Having `Load`
   apply defaults from the table meant matching each entry to a struct field by its JSON name through
   reflection, in place of four assignments. A test loads a file naming only `name` and checks every key
-  against the table, which catches either side changing alone.
+  against the table, which catches either side changing alone. `$schema` is excepted, having no default.
+- **`archdoc.json` has a schema of its own, not the export's `config` definition.** That definition
+  describes the configuration as exported, with every setting present and its default applied, so it
+  requires all six. The file requires only `name`. A test holds the export schema's descriptions to the
+  config schema's, so the two cannot contradict each other on a setting. That of `acknowledged` opens with
+  the config schema's and goes on to say what the export holds. The reference reads the config schema's,
+  which is the only one that describes `$schema`.
+- **`$schema` is checked to be a string and nothing more.** Accepting only the schema's own address would
+  refuse a file naming a copy on disk, and would make each later number a value every earlier release
+  refuses. Nothing fetches or compares it. `init` does not write it, and the struct leaves it out of its
+  JSON where empty, because a release before the one that accepts the key refuses a file holding it.
+- **The config schema is held to `Load` by an evaluator in the test file.** The dependency list admits no
+  validator library, in a test as in the binary. The evaluator applies the nine keywords the schema uses
+  to refuse a file. A test walks the schema and fails on any other, and on one of the nine written in a
+  form the evaluator does not read, so the evaluator applies every constraint the schema states. One
+  list of files must load and pass the schema, and another must fail both. A list holding only refused
+  files cannot catch a schema that is too strict, so the accepted list sits at the edge of each constraint
+  and includes the file `init` writes. No test holds the lists to the schema's constraints, so a
+  constraint added or tightened goes unchecked until a file at its edge is added to the accepted list.
+- **The config schema's number moves by what the schema refuses.** The export's rule counts a field
+  removed or changed, which fits a shape the tool writes. `archdoc.json` is read, so a required key added
+  or a constraint tightened breaks a file as much as a key removed does. The comparison is between the
+  schemas of two tagged releases and nothing else, so it does not depend on how `Load` reads a file.
 - **Each type's keys are one table, `repo.Keys`.** The parser's schema, L01 and the reference read it.
   L01 kept its own list of the keys that must carry a value, which the table would have repeated, so
   it now reads whether every key is empty and leaves which keys may be to the table. A test writes

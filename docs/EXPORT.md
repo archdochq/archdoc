@@ -40,7 +40,8 @@ means, which transitions exist, when a ref goes stale, and which warnings lint
 leaves out, rather than choosing your own answers. A ref carrying `as_of`, a
 record of an exchange, never goes stale, whatever its `verified` date. The
 location the configuration was read from is not among them: it describes the
-machine that ran the command.
+machine that ran the command. Nor is `$schema`, which names the schema the file
+is written against and changes nothing.
 
 `commit` appears only when `--commit` was given, and is taken as written.
 ArchDoc does not ask git, because a revision read from a working tree holding

@@ -330,6 +330,10 @@ func TestLoadAppliesTheDefaultsTheTableGives(t *testing.T) {
 			// TestLoadLeavesAcknowledgedEmptyWhenAbsent holds its default.
 			continue
 		}
+		if !ok && key.Name == "$schema" {
+			// It has no default, and is left out where the file has none.
+			continue
+		}
 		if !ok {
 			t.Errorf("%s is in the table but not a key of archdoc.json", key.Name)
 			continue

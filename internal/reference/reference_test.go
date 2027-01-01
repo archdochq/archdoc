@@ -154,7 +154,7 @@ func TestBuildFillsEverySection(t *testing.T) {
 	}
 	for _, k := range ref.Config {
 		if k.Description == "" {
-			t.Errorf("config key %s has no description in the export schema", k.Key)
+			t.Errorf("config key %s has no description in the config schema", k.Key)
 		}
 	}
 	if !json.Valid(ref.ExportSchema) {
@@ -198,5 +198,40 @@ func TestEveryConfigKeyTypeIsOneTheSchemaPermits(t *testing.T) {
 		if !slices.Contains(permitted, k.Type) {
 			t.Errorf("config key %s has type %q, which the reference schema does not permit: %v", k.Name, k.Type, permitted)
 		}
+	}
+}
+
+func TestConfigListsSchemaFirstWithTheConfigSchemasDescriptions(t *testing.T) {
+	command := reference.Command{Flags: []reference.Flag{}, GlobalFlags: []reference.Flag{}, Commands: []reference.Command{}}
+	ref, err := reference.Build("v0.0.0", command, []reference.ExitCode{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema struct {
+		Properties map[string]struct {
+			Description string `json:"description"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(config.JSONSchema, &schema); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := ref.Config[0].Key; got != "$schema" {
+		t.Errorf("the first config key is %s, want $schema", got)
+	}
+	for _, k := range ref.Config {
+		if want := schema.Properties[k.Key].Description; k.Description != want {
+			t.Errorf("%s is described as %q, and the config schema says %q", k.Key, k.Description, want)
+		}
+	}
+
+	// $schema is the one key that is neither required nor given a default, so
+	// its entry goes straight from required to description.
+	encoded, err := json.Marshal(ref.Config[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(encoded), `{"key":"$schema","type":"string","required":false,"description":`) {
+		t.Errorf("the $schema entry is %s, want one with no default", encoded)
 	}
 }

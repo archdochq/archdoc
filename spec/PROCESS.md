@@ -271,4 +271,6 @@ On a pull request into the configured branch, `lint --merge` also enforces, judg
 
 An optional `acknowledged` key names frozen documents and, for each, the rules whose warnings on it lint leaves out. Only a warning on a frozen document can be acknowledged.
 
+An optional `$schema` key names the schema the file is written against, published at `https://archdoc.dev/schema/config/v1.json`. ArchDoc checks that it is a string and reads nothing from it.
+
 The process itself is not configurable. A project that needs a different process needs a different tool.

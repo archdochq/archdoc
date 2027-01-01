@@ -11,7 +11,7 @@ includes: [ADR-0005, ADR-0011, ADR-0025, ADR-0026, RFC-0008, RFC-0009, RFC-0014,
 archdoc/
 ├── cmd/archdoc/         cobra commands; argument handling only
 ├── internal/
-│   ├── config/          archdoc.json loading and defaults
+│   ├── config/          archdoc.json loading and defaults, and its published schema
 │   ├── repo/            discovery, parsing, identifiers, derivation, writers, the transition graph
 │   ├── markdown/        a body's outline, as goldmark parses it
 │   ├── lint/            rules, each a function returning findings
@@ -29,7 +29,7 @@ archdoc/
 ├── docs/build.go        the docs bundle's generator
 ├── install.sh           the install script a release attaches with its release set
 ├── plugin/              the skills repository's skeleton and generator
-└── schema/              the published export and reference schemas
+└── schema/              the published export, reference and config schemas
 ```
 
 `cmd/archdoc` is the only package that imports cobra. No package under `internal/` prints, prompts, or calls `os.Exit`; each is usable without a terminal. Every command takes its writer from cobra.
@@ -42,7 +42,7 @@ archdoc/
 
 `internal/changes` reads every document at the merge base of HEAD and the configured branch in one `FilesAt` batch, and its `archdoc.json` in another, for the merge rules and `archdoc changes`. `internal/lint` imports it.
 
-`internal/reference` builds the reference from the rule registry, `repo.Keys`, `config.Keys` and the export schema. The command tree is walked into it by `cmd/archdoc`.
+`internal/reference` builds the reference from the rule registry, `repo.Keys`, `config.Keys`, the config schema and the export schema. The command tree is walked into it by `cmd/archdoc`.
 
 `internal/repotest` builds throwaway repositories for tests and imports `testing`.
 
